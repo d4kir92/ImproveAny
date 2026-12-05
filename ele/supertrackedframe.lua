@@ -26,8 +26,8 @@ function ImproveAny:InitSuperTrackedFrame()
 			local scale = 10
 			function ImproveAny:ThinkSTF()
 				local distance = 0
-				if WorldMapPin_GetDistance then distance = WorldMapPin_GetDistance() end
-				if C_Navigation and C_Navigation.GetDistance then distance = C_Navigation.GetDistance() end
+				if WorldMapPin_GetDistance then distance = WorldMapPin_GetDistance() or 0 end
+				if C_Navigation and C_Navigation.GetDistance then distance = C_Navigation.GetDistance() or 0 end
 				local distDif = lastDist - distance
 				distPerSec = distDif * scale
 				distPerSec = floor(distPerSec)
