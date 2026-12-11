@@ -1110,87 +1110,171 @@ AddDQ(10552) -- Allegiance to the Scryers
 local f2 = CreateFrame("Frame")
 ImproveAny:RegisterEvent(f2, "LOOT_READY")
 ImproveAny:OnEvent(f2, ImproveAny.FastLooting, "FastLooting 2")
+function ImproveAny:TracksLowLevelQuests()
+	local filterID = Enum and Enum.MinimapTrackingFilter and Enum.MinimapTrackingFilter.TrivialQuests
+	if C_Minimap then
+		if filterID and C_Minimap.IsFilteredOut then return not C_Minimap.IsFilteredOut(filterID) end
+		if C_Minimap.GetNumTrackingTypes and C_Minimap.GetTrackingInfo then
+			for index = 1, C_Minimap.GetNumTrackingTypes() do
+				local info = C_Minimap.GetTrackingInfo(index)
+				if info and info.active then
+					local filter = filterID and C_Minimap.GetTrackingFilter and C_Minimap.GetTrackingFilter(index)
+					if (filter and filter.filterID == filterID) or (MINIMAP_TRACKING_TRIVIAL_QUESTS and info.name == MINIMAP_TRACKING_TRIVIAL_QUESTS) then return true end
+				end
+			end
+
+			return false
+		end
+	end
+
+	if GetNumTrackingTypes and GetTrackingInfo and MINIMAP_TRACKING_TRIVIAL_QUESTS then
+		for index = 1, GetNumTrackingTypes() do
+			local name, _, active = GetTrackingInfo(index)
+			if active and name == MINIMAP_TRACKING_TRIVIAL_QUESTS then return true end
+		end
+	end
+
+	return false
+end
+
+function ImproveAny:IsGreyQuest(questID, questLevel, isTrivial)
+	local validID = type(questID) == "number" and questID > 0 and not ImproveAny:IsSecret(questID)
+	if validID and C_PlayerInfo and C_PlayerInfo.GetContentDifficultyQuestForPlayer and Enum and Enum.RelativeContentDifficulty and Enum.RelativeContentDifficulty.Trivial ~= nil then
+		local difficulty = C_PlayerInfo.GetContentDifficultyQuestForPlayer(questID)
+		if type(difficulty) == "number" and not ImproveAny:IsSecret(difficulty) then return difficulty == Enum.RelativeContentDifficulty.Trivial end
+	end
+
+	local level = questLevel
+	if (type(level) ~= "number" or level <= 0 or ImproveAny:IsSecret(level)) and validID and C_QuestLog and C_QuestLog.GetQuestDifficultyLevel then
+		level = C_QuestLog.GetQuestDifficultyLevel(questID)
+	end
+
+	if type(level) == "number" and level > 0 and not ImproveAny:IsSecret(level) and GetQuestDifficultyColor and QuestDifficultyColors and QuestDifficultyColors.trivial then
+		return GetQuestDifficultyColor(level) == QuestDifficultyColors.trivial
+	end
+
+	if type(isTrivial) == "boolean" and not ImproveAny:IsSecret(isTrivial) then return isTrivial end
+	if validID and C_QuestLog and C_QuestLog.IsQuestTrivial then
+		local trivial = C_QuestLog.IsQuestTrivial(questID)
+		if type(trivial) == "boolean" and not ImproveAny:IsSecret(trivial) then return trivial end
+	end
+
+	return false
+end
+
 function ImproveAny:InitAutoAcceptQuests()
 	local default = 1
-	local function RegisterAutoQuestsEvents()
-		local function Autoquests(sel, event, key, down, ...)
-			if not IsShiftKeyDown() and not IsControlKeyDown() and not IsAltKeyDown() then
-				local autoAccept = ImproveAny:IsEnabled("AUTOACCEPTQUESTS", false)
-				local autoTurnIn = ImproveAny:IsEnabled("AUTOCHECKINQUESTS", false)
-				if event == "GOSSIP_SHOW" then
-					if autoTurnIn then
-						for _, quest in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
-							if quest.isComplete == true then
-								C_GossipInfo.SelectActiveQuest(quest.questID)
-
-								return
-							end
-						end
-					end
-
-					if autoAccept then
-						local availableQuests = C_GossipInfo.GetAvailableQuests() or {}
-						for _, quest in ipairs(availableQuests) do
-							if #availableQuests == 1 or quest.repeatable == false then
-								C_GossipInfo.SelectAvailableQuest(quest.questID)
-
-								return
-							end
-						end
-					end
-				elseif event == "QUEST_GREETING" then
-					if autoTurnIn then
-						for i = 1, GetNumActiveQuests() do
-							local _, isComplete = GetActiveTitle(i)
-							if isComplete == true or isComplete == 1 then
-								SelectActiveQuest(i)
-
-								return
-							end
-						end
-					end
-
-					if autoAccept and GetNumAvailableQuests() > 0 then SelectAvailableQuest(1) end
-				elseif event == "QUEST_DETAIL" and autoAccept then
-					local questId = GetQuestID()
-					if decisionQuests[questId] then
-						ImproveAny:MSG("Auto Accept Quest: This is a decision quest!")
-						return
-					end
-
-					if escortQuests[questId] then
-						ImproveAny:MSG("Auto Accept Quest: This is an escort quest!")
-						return
-					end
-
-					AcceptQuest()
-				elseif event == "QUEST_ACCEPT_CONFIRM" and autoAccept then
-					ConfirmAcceptQuest()
-				elseif event == "QUEST_PROGRESS" and autoTurnIn and IsQuestCompletable() then
-					CompleteQuest()
-				elseif event == "QUEST_COMPLETE" and autoTurnIn then
-					local npcQuestRewardsCount = GetNumQuestChoices()
-					if npcQuestRewardsCount > 1 then
-						PlaySound(5274, "master")
-					else
-						GetQuestReward(default)
-					end
-				end
+	local offeredQuestInfo = {}
+	local function AutoAcceptGossip()
+		local allowGrey = ImproveAny:TracksLowLevelQuests()
+		local availableQuests = C_GossipInfo.GetAvailableQuests() or {}
+		offeredQuestInfo = {}
+		for _, quest in ipairs(availableQuests) do
+			if quest.questID then
+				offeredQuestInfo[quest.questID] = {quest.questLevel, quest.isTrivial}
 			end
 		end
 
-		local raaf = CreateFrame("Frame")
-		ImproveAny:RegisterEvent(raaf, "MODIFIER_STATE_CHANGED")
-		ImproveAny:RegisterEvent(raaf, "GOSSIP_SHOW")
-		ImproveAny:RegisterEvent(raaf, "QUEST_PROGRESS")
-		ImproveAny:RegisterEvent(raaf, "QUEST_DETAIL")
-		ImproveAny:RegisterEvent(raaf, "QUEST_COMPLETE")
-		ImproveAny:RegisterEvent(raaf, "QUEST_GREETING")
-		ImproveAny:RegisterEvent(raaf, "QUEST_ACCEPT_CONFIRM")
-		ImproveAny:OnEvent(raaf, Autoquests, "Autoquests")
+		for _, quest in ipairs(availableQuests) do
+			if (#availableQuests == 1 or quest.repeatable == false) and (allowGrey or not ImproveAny:IsGreyQuest(quest.questID, quest.questLevel, quest.isTrivial)) then
+				C_GossipInfo.SelectAvailableQuest(quest.questID)
+
+				return
+			end
+		end
 	end
 
-	RegisterAutoQuestsEvents()
+	local function AutoAcceptGreeting()
+		local allowGrey = ImproveAny:TracksLowLevelQuests()
+		offeredQuestInfo = {}
+		local selectIndex = nil
+		for i = 1, GetNumAvailableQuests() do
+			local isTrivial, _, _, _, questID
+			if GetAvailableQuestInfo then
+				isTrivial, _, _, _, questID = GetAvailableQuestInfo(i)
+			end
+
+			local questLevel = GetAvailableLevel and GetAvailableLevel(i) or nil
+			if questID then
+				offeredQuestInfo[questID] = {questLevel, isTrivial}
+			end
+
+			if selectIndex == nil and (allowGrey or not ImproveAny:IsGreyQuest(questID, questLevel, isTrivial)) then
+				selectIndex = i
+			end
+		end
+
+		if selectIndex then SelectAvailableQuest(selectIndex) end
+	end
+
+	local function Autoquests(sel, event, key, down, ...)
+		if IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() then return end
+		local autoAccept = ImproveAny:IsEnabled("AUTOACCEPTQUESTS", false)
+		local autoTurnIn = ImproveAny:IsEnabled("AUTOCHECKINQUESTS", false)
+		if event == "GOSSIP_SHOW" then
+			if autoTurnIn then
+				for _, quest in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
+					if quest.isComplete == true then
+						C_GossipInfo.SelectActiveQuest(quest.questID)
+
+						return
+					end
+				end
+			end
+
+			if autoAccept then AutoAcceptGossip() end
+		elseif event == "QUEST_GREETING" then
+			if autoTurnIn then
+				for i = 1, GetNumActiveQuests() do
+					local _, isComplete = GetActiveTitle(i)
+					if isComplete == true or isComplete == 1 then
+						SelectActiveQuest(i)
+
+						return
+					end
+				end
+			end
+
+			if autoAccept then AutoAcceptGreeting() end
+		elseif event == "QUEST_DETAIL" and autoAccept then
+			local questId = GetQuestID()
+			if decisionQuests[questId] then
+				ImproveAny:MSG("Auto Accept Quest: This is a decision quest!")
+				return
+			end
+
+			if escortQuests[questId] then
+				ImproveAny:MSG("Auto Accept Quest: This is an escort quest!")
+				return
+			end
+
+			local offered = questId and offeredQuestInfo[questId]
+			if not ImproveAny:TracksLowLevelQuests() and ImproveAny:IsGreyQuest(questId, offered and offered[1], offered and offered[2]) then return end
+
+			AcceptQuest()
+		elseif event == "QUEST_ACCEPT_CONFIRM" and autoAccept then
+			ConfirmAcceptQuest()
+		elseif event == "QUEST_PROGRESS" and autoTurnIn and IsQuestCompletable() then
+			CompleteQuest()
+		elseif event == "QUEST_COMPLETE" and autoTurnIn then
+			local npcQuestRewardsCount = GetNumQuestChoices()
+			if npcQuestRewardsCount > 1 then
+				PlaySound(5274, "master")
+			else
+				GetQuestReward(default)
+			end
+		end
+	end
+
+	local raaf = CreateFrame("Frame")
+	ImproveAny:RegisterEvent(raaf, "MODIFIER_STATE_CHANGED")
+	ImproveAny:RegisterEvent(raaf, "GOSSIP_SHOW")
+	ImproveAny:RegisterEvent(raaf, "QUEST_PROGRESS")
+	ImproveAny:RegisterEvent(raaf, "QUEST_DETAIL")
+	ImproveAny:RegisterEvent(raaf, "QUEST_COMPLETE")
+	ImproveAny:RegisterEvent(raaf, "QUEST_GREETING")
+	ImproveAny:RegisterEvent(raaf, "QUEST_ACCEPT_CONFIRM")
+	ImproveAny:OnEvent(raaf, Autoquests, "Autoquests")
 end
 
 if false then
