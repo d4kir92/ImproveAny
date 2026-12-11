@@ -9,33 +9,42 @@ local jobs = {}
 local subTypes = {}
 local GetNumSkillLines = _G["GetNumSkillLines"]
 local GetSkillLineInfo = _G["GetSkillLineInfo"]
-if GetSkillLineInfo == nil and C_SkillInfo and C_SkillInfo.GetSkillLineInfo and C_SkillInfo.GetNumSkillLines then
+local ReadSkillLine = nil
+if GetSkillLineInfo ~= nil then
+	ReadSkillLine = function(index)
+		local skillName, isHeader, _, skillRank, _, _, skillMaxRank, isAbandonable = GetSkillLineInfo(index)
+
+		return skillName, isHeader, skillRank, skillMaxRank, isAbandonable, false
+	end
+elseif C_SkillInfo and C_SkillInfo.GetSkillLineInfo and C_SkillInfo.GetNumSkillLines then
 	GetNumSkillLines = C_SkillInfo.GetNumSkillLines
-	GetSkillLineInfo = function(index)
+	ReadSkillLine = function(index)
 		if type(index) ~= "number" or index < 1 or index > C_SkillInfo.GetNumSkillLines() then return nil end
 		local info = C_SkillInfo.GetSkillLineInfo(index)
 		if info == nil then return nil end
 
-		return info.name, info.isHeader, not info.isCollapsed, info.rank, info.tempPoints, info.modifier, info.maxRank, info.isAbandonable
+		return info.name, info.isHeader, info.rank, info.maxRank, info.isAbandonable, info.parentSkillLineID ~= nil and info.parentSkillLineID ~= 0
 	end
 end
 
 function ImproveAny:HasSkillLines()
-	return GetSkillLineInfo ~= nil and GetNumSkillLines ~= nil
+	return ReadSkillLine ~= nil and GetNumSkillLines ~= nil
 end
 
 function ImproveAny:GetSkillData(name)
 	local itemcur = nil
 	local itemmax = nil
 	local itemname = nil
-	if GetSkillLineInfo then
+	if ReadSkillLine then
 		local id = skillIds[name]
 		if id then
-			local skillName, _, _, skillRank, _, _, skillMaxRank = GetSkillLineInfo(id)
-			if skillName then
-				itemcur = skillRank
-				itemmax = skillMaxRank
-				itemname = skillName
+			if id > 0 then
+				local skillName, isHeader, skillRank, skillMaxRank, _, isChild = ReadSkillLine(id)
+				if skillName and not isHeader and not isChild and string.lower(skillName) == name then
+					itemcur = skillRank
+					itemmax = skillMaxRank
+					itemname = skillName
+				end
 			end
 		else
 			local numSkillLines = 999
@@ -44,9 +53,9 @@ function ImproveAny:GetSkillData(name)
 			end
 
 			for i = 1, numSkillLines do
-				local skillName, _, _, skillRank, _, _, skillMaxRank = GetSkillLineInfo(i)
+				local skillName, isHeader, skillRank, skillMaxRank, _, isChild = ReadSkillLine(i)
 				if skillName then
-					if name == string.lower(skillName) then
+					if not isHeader and not isChild and name == string.lower(skillName) then
 						skillIds[name] = i
 						itemcur = skillRank
 						itemmax = skillMaxRank
@@ -134,11 +143,12 @@ function ImproveAny:SkillsThink()
 		skillIds = {}
 		jobs = {}
 		subTypes = {}
-		if GetSkillLineInfo then
-			for i = 1, 64 do
-				local skillName, _, _, _, _, _, _, isAbandonable, _, _, _, _ = GetSkillLineInfo(i)
-				if skillName and not tContains(jobs, skillName) then
-					if isAbandonable then
+		if ReadSkillLine then
+			local numSkillLines = skillMax or 64
+			for i = 1, numSkillLines do
+				local skillName, isHeader, _, _, isAbandonable, isChild = ReadSkillLine(i)
+				if skillName then
+					if not isHeader and not isChild and isAbandonable and not tContains(jobs, skillName) then
 						tinsert(jobs, skillName)
 					end
 				else
@@ -255,6 +265,13 @@ function ImproveAny:InitSkillBars()
 		IASkills:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 520, 0)
 		IASkills:SetSize(sw, 6 * sh)
 		IASkills.bars = {}
+		ImproveAny:RegisterEvent(IASkills, "SKILL_LINES_CHANGED")
+		ImproveAny:OnEvent(
+			IASkills,
+			function()
+				skillMax = -1
+			end, "SkillLinesChanged"
+		)
 		if ImproveAny:GetWoWBuildNr() < 40000 then
 			ImproveAny:AddStatusBar(ImproveAny.GetWeaponSkillData, 16)
 			ImproveAny:AddStatusBar(ImproveAny.GetWeaponSkillData, 17)
