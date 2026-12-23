@@ -13,22 +13,29 @@ function ImproveAny:GetMaxZoom()
 	return IAMaxZoom
 end
 
-for i = 2.6, 5.0, 0.1 do
-	ConsoleExec("cameraDistanceMaxZoomFactor " .. i)
+if ImproveAny:GetCVar("cameraDistanceMaxZoomFactor") ~= nil then
+	for i = 2.6, 5.0, 0.1 do
+		ConsoleExec("cameraDistanceMaxZoomFactor " .. i)
+	end
 end
 
-IAMaxZoom = tonumber(GetCVar("cameraDistanceMaxZoomFactor")) or 4
+IAMaxZoom = tonumber(ImproveAny:GetCVar("cameraDistanceMaxZoomFactor")) or 4
 function ImproveAny:UpdateMaxZoom()
+	if ImproveAny:GetCVar("cameraDistanceMaxZoomFactor") == nil then return end
 	ConsoleExec("cameraDistanceMaxZoomFactor " .. ImproveAny:IAGV("MAXZOOM", ImproveAny:GetMaxZoom()))
 end
 
 function ImproveAny:UpdateWorldTextScale()
+	if ImproveAny:GetCVar("WorldTextScale") == nil then return end
 	ConsoleExec("WorldTextScale " .. ImproveAny:IAGV("WORLDTEXTSCALE", 1.0))
 end
 
 function ImproveAny:CheckCVars()
-	if ImproveAny:IAGV("MAXZOOM", ImproveAny:GetMaxZoom()) ~= tonumber(GetCVar("cameraDistanceMaxZoomFactor")) then ImproveAny:UpdateMaxZoom() end
-	if ImproveAny:IAGV("WORLDTEXTSCALE", 1.0) ~= tonumber(GetCVar("WorldTextScale")) then ImproveAny:UpdateWorldTextScale() end
+	local curZoom = ImproveAny:GetCVar("cameraDistanceMaxZoomFactor")
+	if curZoom ~= nil and ImproveAny:IAGV("MAXZOOM", ImproveAny:GetMaxZoom()) ~= tonumber(curZoom) then ImproveAny:UpdateMaxZoom() end
+	local curScale = ImproveAny:GetCVar("WorldTextScale")
+	if curScale ~= nil and ImproveAny:IAGV("WORLDTEXTSCALE", 1.0) ~= tonumber(curScale) then ImproveAny:UpdateWorldTextScale() end
+	if curZoom == nil and curScale == nil then return end
 	ImproveAny:Debug("CHECK CVARS", "retry")
 	ImproveAny:After(5, ImproveAny.CheckCVars, "CheckCVars")
 end

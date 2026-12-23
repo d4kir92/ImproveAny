@@ -261,7 +261,7 @@ local function BuildElementList()
 	AddCategory("GENERAL")
 	AddCheckBox("SHOWMINIMAPBUTTON", not isRetail, Call("UpdateMinimapButton"))
 	AddCategory("CONSOLEVARIABLES")
-	AddSlider("MAXZOOM", ImproveAny:GetMaxZoom(), Call("UpdateMaxZoom"), 1, ImproveAny:GetMaxZoom(), 0.1, 1)
+	if ImproveAny:GetCVar("cameraDistanceMaxZoomFactor") ~= nil then AddSlider("MAXZOOM", ImproveAny:GetMaxZoom(), Call("UpdateMaxZoom"), 1, ImproveAny:GetMaxZoom(), 0.1, 1) end
 	AddCheckBox("RIGHTCLICKSELFCAST", false)
 	AddCategory("QUICKGAMEPLAY")
 	AddCheckBox("AUTOSELLJUNK", true)
@@ -275,7 +275,7 @@ local function BuildElementList()
 	if ExtraActionButton1 and ExtraActionButton1.style then AddCheckBox("HIDEEXTRAACTIONBUTTONARTWORK", false) end
 	AddCategory("OVERALLUI", 2)
 	AddDropdown("UIFONTINDEX", 1, Call("Fonts"), IAFONTS)
-	AddSlider("WORLDTEXTSCALE", 1.0, Call("UpdateWorldTextScale"), 0.1, 2.0, 0.1, 1)
+	if ImproveAny:GetCVar("WorldTextScale") ~= nil then AddSlider("WORLDTEXTSCALE", 1.0, Call("UpdateWorldTextScale"), 0.1, 2.0, 0.1, 1) end
 	AddCheckBox("HIDEPVPBADGE", false)
 	AddCategory("FRAMEANCHOR", 3)
 	AddSlider("TOP_OFFSET", 116, Call("UpdateUIParentAttribute"), 0, 1000, 5, 0, "FRAMEANCHOR")
