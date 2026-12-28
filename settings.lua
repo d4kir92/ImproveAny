@@ -64,8 +64,21 @@ function ImproveAny:GetBagMode()
 end
 
 local UI = ImproveAny.UI
+local whatsNew = nil
+local whatsNewPending = false
 local function EnableSave()
 	if IASettings and IASettings.save then IASettings.save:Enable() end
+end
+
+local function TryShowWhatsNew()
+	if whatsNew == nil then return end
+	if InCombatLockdown and ImproveAny:CanAccessValue(InCombatLockdown()) and InCombatLockdown() == true then
+		whatsNewPending = true
+		return
+	end
+
+	whatsNewPending = false
+	whatsNew:ShowIfNew()
 end
 
 local function GetCollapsed(key)
@@ -84,12 +97,14 @@ local function Call(name)
 	return function() if ImproveAny[name] then ImproveAny[name](ImproveAny) end end
 end
 
-local function AddCategory(key, level)
+local function AddCategory(key, level, navIcon, navSection)
 	return IASettings:AddCategory({
 		["label"] = "LID_" .. key,
 		["key"] = key,
 		["search"] = key,
-		["level"] = level
+		["level"] = level,
+		["navIcon"] = navIcon,
+		["navSection"] = navSection
 	})
 end
 
@@ -258,26 +273,22 @@ local function BuildElementList()
 	local isRetail = ImproveAny:GetWoWBuild() == "RETAIL"
 	local isClassic = ImproveAny:GetWoWBuild() == "CLASSIC"
 	IASettings:SuspendLayout()
-	AddCategory("GENERAL")
-	AddCheckBox("SHOWMINIMAPBUTTON", not isRetail, Call("UpdateMinimapButton"))
-	AddCategory("CONSOLEVARIABLES")
-	if ImproveAny:GetCVar("cameraDistanceMaxZoomFactor") ~= nil then AddSlider("MAXZOOM", ImproveAny:GetMaxZoom(), Call("UpdateMaxZoom"), 1, ImproveAny:GetMaxZoom(), 0.1, 1) end
-	AddCheckBox("RIGHTCLICKSELFCAST", false)
-	AddCategory("QUICKGAMEPLAY")
+	AddCategory("QUICKGAMEPLAY", 1, "Interface\\Icons\\Ability_Rogue_Sprint", "LID_NAV_BEHAVIOR")
 	AddCheckBox("AUTOSELLJUNK", true)
 	AddCheckBox("AUTOREPAIR", true)
 	AddCheckBox("AUTOACCEPTQUESTS", false)
 	AddCheckBox("AUTOCHECKINQUESTS", false)
 	AddCheckBox("FASTLOOTING", false)
 	if CharacterFrameExpandButton then AddCheckBox("CHARACTERFRAMEAUTOEXPAND", true) end
-	AddCategory("USERINTERFACE")
+
+	AddCategory("USERINTERFACE", 1, "Interface\\Icons\\INV_Misc_Gear_01", "LID_NAV_INTERFACE")
 	AddCheckBox("CASTBAR", false)
 	if ExtraActionButton1 and ExtraActionButton1.style then AddCheckBox("HIDEEXTRAACTIONBUTTONARTWORK", false) end
 	AddCategory("OVERALLUI", 2)
 	AddDropdown("UIFONTINDEX", 1, Call("Fonts"), IAFONTS)
 	if ImproveAny:GetCVar("WorldTextScale") ~= nil then AddSlider("WORLDTEXTSCALE", 1.0, Call("UpdateWorldTextScale"), 0.1, 2.0, 0.1, 1) end
 	AddCheckBox("HIDEPVPBADGE", false)
-	AddCategory("FRAMEANCHOR", 3)
+	AddCategory("FRAMEANCHOR", 2)
 	AddSlider("TOP_OFFSET", 116, Call("UpdateUIParentAttribute"), 0, 1000, 5, 0, "FRAMEANCHOR")
 	AddSlider("LEFT_OFFSET", 16, Call("UpdateUIParentAttribute"), 16, 1000, 5, 0, "FRAMEANCHOR")
 	AddSlider("PANEl_SPACING_X", 32, Call("UpdateUIParentAttribute"), 10, 300, 1, 0, "FRAMEANCHOR")
@@ -288,7 +299,7 @@ local function BuildElementList()
 	end
 
 	if not isRetail or ImproveAny:HasTrackingBars() then
-		AddCategory("XPBAR", 2)
+		AddCategory("XPBAR", 1, "Interface\\Icons\\INV_Misc_Gem_01", "LID_NAV_BARS")
 		AddCheckBox("XPBAR", false)
 		for _, key in ipairs({"XPNUMBERLEVEL", "XPPERCENTLEVEL", "XPNUMBER", "XPPERCENT", "XPNUMBEREXHAUSTION", "XPPERCENTEXHAUSTION", "XPNUMBERMISSING", "XPPERCENTMISSING", "XPNUMBERQUESTCOMPLETE", "XPPERCENTQUESTCOMPLETE", "XPNUMBERKILLSTOLEVELUP", "XPHIDEARTWORK", "XPHIDEUNKNOWNVALUES", "XPBARTEXTSHOWINVERTED"}) do
 			Requires(AddCheckBox(key, false), "XPBAR")
@@ -301,12 +312,13 @@ local function BuildElementList()
 		end
 	end
 
-	AddCategory("BAGS", 2)
+	AddCategory("BAGS", 1, "Interface\\Icons\\INV_Misc_Bag_08", "LID_NAV_INTERFACE")
 	if not ImproveAny:IsAddOnLoaded("DragonflightUI", "BAGMODEINDEX") then AddDropdown("BAGMODEINDEX", 1, Call("UpdateBagMode"), IABAGMODES) end
 	AddCheckBox("FREESPACEBAGS", false)
 	AddCheckBox("BAGSAMESIZE", false)
 	Requires(AddSlider("BAGSIZE", 30, function() BAGThink.UpdateItemInfos() end, 20, 80, 1, 0), "BAGSAMESIZE")
-	AddCategory("MINIMAP", 2)
+
+	AddCategory("MINIMAP", 1, "Interface\\Icons\\INV_Misc_Spyglass_03", "LID_NAV_WORLD")
 	local function AddMinimapCheckBox(key)
 		Requires(AddCheckBox(key, false, Call("UpdateMinimapSettings")), "MINIMAP")
 	end
@@ -320,42 +332,89 @@ local function BuildElementList()
 	AddCategory("WORLDMAP", 2)
 	AddCheckBox("WORLDMAP", false)
 	if not isRetail then Requires(AddCheckBox("WORLDMAPZOOM", false), "WORLDMAP") end
-	AddCategory("TOOLTIP", 2)
+
+	AddCategory("TOOLTIP", 1, "Interface\\Icons\\INV_Misc_Note_02", "LID_NAV_TOOLTIPS")
 	AddCheckBox("TOOLTIPSELLPRICE", false)
 	if isRetail then AddCheckBox("TOOLTIPEXPANSION", false) end
-	AddCategory("WIDGETS", 2)
+	AddCategory("COMBAT", 2)
+	AddCheckBox("COMBATTEXTICONS", false)
+
+	AddCategory("WIDGETS", 1, "Interface\\Icons\\INV_Misc_PocketWatch_01", "LID_NAV_DISPLAY")
 	AddCheckBox("IAPingFrame", false)
 	AddCheckBox("IAILVLBAR", false)
 	AddCheckBox("IACoordsFrame", false)
 	if ImproveAny:HasSkillLines() then AddCheckBox("SKILLBARS", false) end
-	AddCategory("DURABILITYFRAME", 3)
+	AddCategory("DURABILITYFRAME", 2)
 	AddCheckBox("DURABILITY", false)
 	Requires(AddSlider("SHOWDURABILITYUNDER", 100, nil, 5, 100, 5, 0), "DURABILITY")
-	AddCategory("MONEYBAR", 3)
+	AddCategory("MONEYBAR", 2)
 	AddCheckBox("MONEYBAR", false)
 	Requires(AddCheckBox("MONEYBARPERHOUR", false), "MONEYBAR")
-	AddCategory("BADGES", 3)
+	AddCategory("BADGES", 2)
 	AddCheckBox("TOKENBAR", false)
 	AddCheckBox("TOKENBARRESTORE", true)
-	AddCategory("COMBAT", 2)
-	AddCheckBox("COMBATTEXTICONS", false)
+
+	AddCategory("CONSOLEVARIABLES", 1, "Interface\\Icons\\INV_Misc_Wrench_01", "LID_NAV_SYSTEM")
+	if ImproveAny:GetCVar("cameraDistanceMaxZoomFactor") ~= nil then AddSlider("MAXZOOM", ImproveAny:GetMaxZoom(), Call("UpdateMaxZoom"), 1, ImproveAny:GetMaxZoom(), 0.1, 1) end
+	AddCheckBox("RIGHTCLICKSELFCAST", false)
+
+	AddCategory("GENERAL", 1, "Interface\\Icons\\Trade_Engineering", "LID_NAV_ADDON")
+	IASettings:AddAddonGeneralSettings({
+		["getDB"] = function() return IATAB end,
+		["designAdded"] = "2026-12-28",
+		["mmBtnName"] = "ImproveAny",
+		["mmBtnKey"] = "SHOWMINIMAPBUTTON",
+		["mmBtnDefault"] = not isRetail,
+		["getMMBtn"] = function() return ImproveAny:IsEnabled("SHOWMINIMAPBUTTON", not isRetail) end,
+		["setMMBtn"] = function(value)
+			ImproveAny:SetEnabled("SHOWMINIMAPBUTTON", value)
+			ImproveAny:UpdateMinimapButton()
+		end,
+		["getComp"] = function() return ImproveAny:IsEnabled("ADDONCOMPARTMENT", true) end,
+		["setComp"] = function(value)
+			ImproveAny:SetEnabled("ADDONCOMPARTMENT", value)
+			ImproveAny:SetAddonCompartmentEnabled("ImproveAny", value)
+		end,
+		["compAdded"] = "2026-12-28",
+		["whatsNew"] = whatsNew,
+		["whatsNewAdded"] = "2026-12-28"
+	})
+
 	UpdateDependents()
+	if IASettings.ApplyDesign then IASettings:ApplyDesign() end
 	IASettings:ResumeLayout()
 end
 
 function ImproveAny:InitIASettings()
+	IATAB = IATAB or {}
 	ImproveAny:SetVersion()
+	ImproveAny:InitLanguage({
+		["getDB"] = function() return IATAB end,
+		["onChange"] = function()
+			if IASettings then
+				if IASettings.save then IASettings.save:SetText(ImproveAny:Trans("LID_SAVEANDCLOSE")) end
+				if IASettings.reload then IASettings.reload:SetText(ImproveAny:Trans("LID_SAVEANDREOPEN")) end
+			end
+		end
+	})
+	local design = ImproveAny:InitAddonDesign({
+		["getDB"] = function() return IATAB end
+	})
 	local p1, _, p3, p4, p5 = ImproveAny:GetElePoint("IASettings")
 	local pTab = {"CENTER", UIParent, "CENTER", 0, 0}
 	if p1 and p3 then pTab = {p1, UIParent, p3, p4, p5} end
+	local title = format("|T%s:16:16:0:0|t ImproveAny v%s", ImproveAny:GetAddonIcon(), ImproveAny:GetVersion())
 	IASettings = ImproveAny:CreateUIWindow({
 		["name"] = "IASettings",
-		["title"] = format("|T%s:16:16:0:0|t ImproveAny v%s", ImproveAny:GetAddonIcon(), ImproveAny:GetVersion()),
+		["title"] = title,
 		["pTab"] = pTab,
-		["width"] = ImproveAny:IAGV("SETTINGSWIDTH", 550),
-		["height"] = ImproveAny:IAGV("SETTINGSHEIGHT", 500),
-		["minWidth"] = 550,
+		["width"] = math.max(600, ImproveAny:IAGV("SETTINGSWIDTH", 720)),
+		["height"] = math.max(300, ImproveAny:IAGV("SETTINGSHEIGHT", 540)),
+		["minWidth"] = 600,
 		["minHeight"] = 300,
+		["navigation"] = "pages",
+		["navWidth"] = 192,
+		["design"] = design,
 		["onResize"] = function(width, height)
 			ImproveAny:IASV("SETTINGSWIDTH", width)
 			ImproveAny:IASV("SETTINGSHEIGHT", height)
@@ -366,10 +425,23 @@ function ImproveAny:InitIASettings()
 		["onClose"] = function() ImproveAny:ToggleSettings() end
 	})
 
+	IATAB["WHATSNEW"] = IATAB["WHATSNEW"] or {}
+	if ImproveAny.CreateUIWhatsNew then
+		whatsNew = ImproveAny:CreateUIWhatsNew({
+			["name"] = "ImproveAnyWhatsNew",
+			["title"] = title,
+			["db"] = IATAB["WHATSNEW"],
+			["since"] = "2026-12-28",
+			["getSettings"] = function() return IASettings end
+		})
+		ImproveAny.WhatsNew = whatsNew
+	end
+
 	IASettings:SetFrameLevel(999)
 	IASettings.Search = IASettings:AddSearch()
 	IASettings:AddFooter({
-		["height"] = 24
+		["height"] = 24,
+		["showVersion"] = true
 	})
 
 	IASettings.save = ImproveAny:CreateReloadButton("IASettings_save", IASettings.footer)
@@ -378,16 +450,19 @@ function ImproveAny:InitIASettings()
 	IASettings.save:SetText(ImproveAny:Trans("LID_SAVEANDCLOSE"))
 	IASettings.save:SetScript("PreClick", function() ImproveAny:SetEnabled("SETTINGS", false) end)
 	IASettings.save:Disable()
+	if IASettings.SkinButton then IASettings:SkinButton(IASettings.save) end
 	IASettings.reload = ImproveAny:CreateReloadButton("IASettings_reload", IASettings.footer)
 	IASettings.reload:SetSize(136, 24)
 	IASettings.reload:SetPoint("LEFT", IASettings.save, "RIGHT", 4, 0)
 	IASettings.reload:SetText(ImproveAny:Trans("LID_SAVEANDREOPEN"))
 	IASettings.reload:SetScript("PreClick", function() ImproveAny:SetEnabled("SETTINGS", true) end)
+	if IASettings.SkinButton then IASettings:SkinButton(IASettings.reload) end
 	IASettings.showerrors = ImproveAny:CreateReloadButton("IASettings_showerrors", IASettings.footer)
 	IASettings.showerrors:SetSize(90, 24)
 	IASettings.showerrors:SetPoint("LEFT", IASettings.reload, "RIGHT", 4, 0)
 	IASettings.showerrors:SetText("Show Errors")
 	IASettings.showerrors:SetScript("PreClick", function() SetCVar("ScriptErrors", 1) end)
+	if IASettings.SkinButton then IASettings:SkinButton(IASettings.showerrors) end
 	function ImproveAny:UpdateShowErrors()
 		if GetCVar("ScriptErrors") == "0" then
 			IASettings.showerrors:Show()
@@ -398,9 +473,17 @@ function ImproveAny:InitIASettings()
 
 	ImproveAny:UpdateShowErrors()
 	BuildElementList()
+	if ImproveAny.SetUIDesign then ImproveAny:SetUIDesign(design) end
 	if ImproveAny:IsEnabled("SETTINGS", false) then
 		IASettings:Show()
 	else
 		IASettings:Hide()
 	end
+
+	local wnFrame = CreateFrame("Frame")
+	wnFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+	wnFrame:SetScript("OnEvent", function()
+		if whatsNewPending then TryShowWhatsNew() end
+	end)
+	C_Timer.After(2, TryShowWhatsNew)
 end

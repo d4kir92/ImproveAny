@@ -238,6 +238,7 @@ function ImproveAny:Event(event, ...)
 				ImproveAny:SetEnabled("SHOWMINIMAPBUTTON", false)
 				ImproveAny:HideMMBtn("ImproveAny")
 			end,
+			["addoncompEnabled"] = ImproveAny:IsEnabled("ADDONCOMPARTMENT", true),
 			["dbkey"] = "SHOWMINIMAPBUTTON"
 		})
 
