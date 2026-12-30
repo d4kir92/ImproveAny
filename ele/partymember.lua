@@ -1,6 +1,8 @@
 local _, ImproveAny = ...
 local XPPREFIX = "ImproveAnyXP"
 local XPAPIPREFIX = "ImproveAnyXPAPI"
+local ROSTER_SYNC_DELAY = 3
+local rosterSyncToken = 0
 local iaxpready = false
 function ImproveAny:UnitName(unit)
 	if UnitExists(unit) then
@@ -38,6 +40,39 @@ function ImproveAny:InitPartyFrames()
 	IATAB.UnitXPMax = ImproveAny.UnitXPMax
 end
 
+local function GetPartyXPChannel()
+	if (IsInRaid(LE_PARTY_CATEGORY_INSTANCE) or IsInGroup(LE_PARTY_CATEGORY_INSTANCE)) and GetNumGroupMembers(LE_PARTY_CATEGORY_INSTANCE) > 1 then return "INSTANCE_CHAT" end
+	if IsInGroup(LE_PARTY_CATEGORY_HOME) and not IsInRaid() and GetNumGroupMembers(LE_PARTY_CATEGORY_HOME) > 1 then return "PARTY" end
+
+	return nil
+end
+
+local function SendPartyXP(prefix, message)
+	local channel = GetPartyXPChannel()
+	if channel then
+		C_ChatInfo.SendAddonMessage(prefix, message, channel)
+	end
+end
+
+local function SendOwnPartyXP()
+	SendPartyXP(XPPREFIX, UnitXP("PLAYER") .. ";" .. UnitXPMax("PLAYER"))
+end
+
+local function ScheduleRosterSync()
+	rosterSyncToken = rosterSyncToken + 1
+	local token = rosterSyncToken
+	if not GetPartyXPChannel() then return end
+	ImproveAny:After(
+		ROSTER_SYNC_DELAY,
+		function()
+			if token ~= rosterSyncToken then return end
+			if not GetPartyXPChannel() then return end
+			ImproveAny:UpdatePartyXPAPI()
+			SendOwnPartyXP()
+		end, "ScheduleRosterSync"
+	)
+end
+
 function ImproveAny:UpdatePartyXPAPI()
 	for i = 1, 4 do
 		local target = ImproveAny:UnitName("PARTY" .. i)
@@ -46,12 +81,7 @@ function ImproveAny:UpdatePartyXPAPI()
 		end
 	end
 
-	local message = "Ping"
-	if IsInRaid(LE_PARTY_CATEGORY_INSTANCE) or IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
-		C_ChatInfo.SendAddonMessage(XPAPIPREFIX, message, "INSTANCE_CHAT")
-	elseif IsInGroup(LE_PARTY_CATEGORY_HOME) then
-		C_ChatInfo.SendAddonMessage(XPAPIPREFIX, message, "PARTY")
-	end
+	SendPartyXP(XPAPIPREFIX, "Ping")
 end
 
 local frameXP = CreateFrame("Frame")
@@ -75,12 +105,7 @@ ImproveAny:OnEvent(
 				local values, _, target = ...
 				-- PING
 				if values == "Ping" then
-					local message = "Pong" -- "answer to ping"
-					if IsInRaid(LE_PARTY_CATEGORY_INSTANCE) or IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
-						C_ChatInfo.SendAddonMessage(XPAPIPREFIX, message, "INSTANCE_CHAT")
-					elseif IsInGroup(LE_PARTY_CATEGORY_HOME) then
-						C_ChatInfo.SendAddonMessage(XPAPIPREFIX, message, "PARTY")
-					end
+					SendPartyXP(XPAPIPREFIX, "Pong")
 				else -- PONG
 					if ImproveAny:IAGV("XPTAB")[target] == nil then
 						ImproveAny:IAGV("XPTAB")[target] = {}
@@ -223,15 +248,15 @@ ImproveAny:OnEvent(
 		end
 
 		if (event == "PLAYER_ENTERING_WORLD" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_XP_UPDATE") and iaxpready then
-			if event == "PLAYER_ENTERING_WORLD" or event == "GROUP_ROSTER_UPDATE" then
-				ImproveAny:UpdatePartyXPAPI() -- "connect to the party members"
-			end
+			if event == "GROUP_ROSTER_UPDATE" then
+				ScheduleRosterSync()
+			else
+				if event == "PLAYER_ENTERING_WORLD" then
+					rosterSyncToken = rosterSyncToken + 1
+					ImproveAny:UpdatePartyXPAPI()
+				end
 
-			local message = UnitXP("PLAYER") .. ";" .. UnitXPMax("PLAYER") -- send xp
-			if IsInRaid(LE_PARTY_CATEGORY_INSTANCE) or IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then
-				C_ChatInfo.SendAddonMessage(XPPREFIX, message, "INSTANCE_CHAT")
-			elseif IsInGroup(LE_PARTY_CATEGORY_HOME) then
-				C_ChatInfo.SendAddonMessage(XPPREFIX, message, "PARTY")
+				SendOwnPartyXP()
 			end
 		end
 	end, "frameXPInit"
